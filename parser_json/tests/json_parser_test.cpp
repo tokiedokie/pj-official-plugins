@@ -240,6 +240,53 @@ TEST(JsonParserTest, EmbeddedTimestampCustomFieldName) {
   EXPECT_EQ(f.recorder.rows()[0].timestamp, 5678123000000LL);
 }
 
+TEST(JsonParserTest, EmbeddedCborTimestampInMicroseconds) {
+  JsonParserFixture f;
+  f.setUp();
+  const auto config = nlohmann::json{
+      {"encoding_hint", "cbor"},
+      {"use_embedded_timestamp", true},
+      {"timestamp_field_name", "sample_time_us"},
+      {"timestamp_unit", "us"}};
+  ASSERT_TRUE(f.handle.loadConfig(config.dump()));
+
+  const auto payload = nlohmann::json::to_cbor({{"sample_time_us", 100001}, {"value", 42}});
+  ASSERT_TRUE(f.handle.parse(9999, PJ::Span<const uint8_t>(payload.data(), payload.size())).has_value());
+  ASSERT_EQ(f.recorder.rows().size(), 1u);
+  EXPECT_EQ(f.recorder.rows()[0].timestamp, 100001000);
+}
+
+TEST(JsonParserTest, EmbeddedTimestampInFractionalMilliseconds) {
+  JsonParserFixture f;
+  f.setUp();
+  ASSERT_TRUE(f.handle.loadConfig(R"({"use_embedded_timestamp":true,"timestamp_unit":"ms"})"));
+  ASSERT_TRUE(f.parse(R"({"timestamp":-12.5})"));
+  ASSERT_EQ(f.recorder.rows().size(), 1u);
+  EXPECT_EQ(f.recorder.rows()[0].timestamp, -12500000);
+}
+
+TEST(JsonParserTest, EmbeddedNanosecondTimestampPreservesIntegerPrecision) {
+  JsonParserFixture f;
+  f.setUp();
+  ASSERT_TRUE(f.handle.loadConfig(R"({"use_embedded_timestamp":true,"timestamp_unit":"ns"})"));
+  ASSERT_TRUE(f.parse(R"({"timestamp":1700000000000000001})"));
+  ASSERT_EQ(f.recorder.rows().size(), 1u);
+  EXPECT_EQ(f.recorder.rows()[0].timestamp, 1700000000000000001LL);
+}
+
+TEST(JsonParserTest, EmbeddedTimestampOutOfRangeFallsBackToHost) {
+  JsonParserFixture f;
+  f.setUp();
+  ASSERT_TRUE(f.handle.loadConfig(R"({"use_embedded_timestamp":true,"timestamp_unit":"us"})"));
+  ASSERT_TRUE(f.parse(R"({"timestamp":9223372036854776})", 9999));
+  ASSERT_TRUE(f.parse(R"({"timestamp":18446744073709551615})", 9999));
+  ASSERT_TRUE(f.parse(R"({"timestamp":1e30})", 9999));
+  ASSERT_EQ(f.recorder.rows().size(), 3u);
+  for (const auto& row : f.recorder.rows()) {
+    EXPECT_EQ(row.timestamp, 9999);
+  }
+}
+
 TEST(JsonParserTest, EmbeddedTimestampEmptyFieldNameMeansDefault) {
   // A config saved with an empty/blank name must behave like the default
   // "timestamp" key, not silently disable the embedded timestamp.

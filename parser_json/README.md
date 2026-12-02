@@ -22,10 +22,14 @@ Decodes JSON (and CBOR, MessagePack, BSON) messages into typed fields.
   the indexed name. Off by default to keep series names index-based; the
   Foxglove bridge enables it for its json channels.
 - `use_embedded_timestamp` (bool, default `false`): use a top-level numeric
-  field from the JSON message as the record timestamp (in seconds) instead of
-  the host-provided receive time.
+  field from the decoded message as the record timestamp. If the field is missing,
+  nonnumeric, or outside the supported nanosecond range, use the host-provided
+  receive time.
 - `timestamp_field_name` (string, default `"timestamp"`): name of that
   top-level field.
+- `timestamp_unit` (string, default `"s"`): embedded timestamp unit, one of
+  `"s"`, `"ms"`, `"us"`, or `"ns"`. Integer timestamps are converted to
+  nanoseconds with integer arithmetic. An unrecognized unit falls back to seconds.
 
 ## Encoding
 

@@ -56,6 +56,29 @@ TEST(JsonParserDialogTest, TimestampFieldEnabledWhenEmbeddedTimestampOn) {
   EXPECT_EQ(widget_data["lineEditTimestampField"]["enabled"], true);
 }
 
+TEST(JsonParserDialogTest, TimestampUnitDefaultsToSeconds) {
+  JsonParserDialog dialog;
+  ASSERT_TRUE(dialog.loadConfig(R"({})"));
+
+  const auto widget_data = nlohmann::json::parse(dialog.widget_data());
+  EXPECT_EQ(widget_data["comboBoxTimestampUnit"]["enabled"], false);
+  const auto saved = nlohmann::json::parse(dialog.saveConfig());
+  EXPECT_EQ(saved["timestamp_unit"], "s");
+}
+
+TEST(JsonParserDialogTest, TimestampUnitLoadsAndSavesSelection) {
+  JsonParserDialog dialog;
+  ASSERT_TRUE(dialog.loadConfig(R"({"use_embedded_timestamp":true,"timestamp_unit":"us"})"));
+
+  const auto widget_data = nlohmann::json::parse(dialog.widget_data());
+  EXPECT_EQ(widget_data["comboBoxTimestampUnit"]["enabled"], true);
+  EXPECT_EQ(widget_data["comboBoxTimestampUnit"]["current_index"], 2);
+
+  dialog.onIndexChanged("comboBoxTimestampUnit", 3);
+  const auto saved = nlohmann::json::parse(dialog.saveConfig());
+  EXPECT_EQ(saved["timestamp_unit"], "ns");
+}
+
 TEST(JsonParserDialogTest, CheckboxToggleRequestsRefresh) {
   JsonParserDialog dialog;
   EXPECT_TRUE(dialog.onToggled("checkBoxUseEmbeddedTimestamp", true));

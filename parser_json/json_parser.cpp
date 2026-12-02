@@ -1,7 +1,10 @@
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <deque>
+#include <limits>
 #include <nlohmann/json.hpp>
+#include <pj_base/time_math.hpp>
 #include <pj_plugins/sdk/dialog_plugin_typed.hpp>
 #include <pj_plugins/sdk/message_parser_plugin_base.hpp>
 #include <pj_plugins/sdk/parser_array_policy.hpp>
@@ -156,6 +159,7 @@ class JsonParser : public PJ::MessageParserPluginBase {
       flatten_opts_.label_keyed_arrays = cfg.value("label_keyed_arrays", false);
       use_embedded_timestamp_ = cfg.value("use_embedded_timestamp", false);
       timestamp_field_name_ = timestampFieldNameOrDefault(cfg.value("timestamp_field_name", std::string{}));
+      timestamp_unit_ = kTimestampUnits[timestampUnitIndex(cfg)].unit;
     }
     return PJ::okStatus();
   }
@@ -196,8 +200,7 @@ class JsonParser : public PJ::MessageParserPluginBase {
     return rec;
   }
 
-  // nullopt (the host keeps the message's own timestamp) unless use_embedded_timestamp_
-  // is set and the configured field is present and numeric. The field is in seconds.
+  // The host keeps the message's timestamp when the embedded timestamp is unavailable or out of range.
   std::optional<PJ::Timestamp> extractEmbeddedTimestamp(const nlohmann::json& json) const {
     if (!use_embedded_timestamp_ || !json.is_object()) {
       return std::nullopt;
@@ -206,8 +209,18 @@ class JsonParser : public PJ::MessageParserPluginBase {
     if (it == json.end() || !it->is_number()) {
       return std::nullopt;
     }
-    const double ts_seconds = it->get<double>();
-    return PJ::Timestamp{static_cast<int64_t>(ts_seconds * 1e9)};
+    if (it->is_number_integer()) {
+      const auto ticks = it->is_number_unsigned() ? PJ::toSignedTicks(it->get<uint64_t>())
+                                                  : std::optional<int64_t>(it->get<int64_t>());
+      return ticks ? PJ::scaleToNanoseconds(*ticks, timestamp_unit_) : std::nullopt;
+    }
+
+    const double nanoseconds = it->get<double>() * static_cast<double>(PJ::nanosecondsPer(timestamp_unit_));
+    constexpr double kMinTimestamp = static_cast<double>(std::numeric_limits<int64_t>::min());
+    if (!std::isfinite(nanoseconds) || nanoseconds < kMinTimestamp || nanoseconds >= -kMinTimestamp) {
+      return std::nullopt;
+    }
+    return static_cast<int64_t>(nanoseconds);
   }
 
   nlohmann::json tryParse(PJ::Span<const uint8_t> payload) {
@@ -254,6 +267,7 @@ class JsonParser : public PJ::MessageParserPluginBase {
   FlattenOptions flatten_opts_;
   bool use_embedded_timestamp_ = false;
   std::string timestamp_field_name_ = "timestamp";
+  PJ::TimeUnit timestamp_unit_ = PJ::TimeUnit::kSeconds;
   // Owns the strings behind the string_views in the returned ScalarRecord (deque: see FlattenSink).
   std::deque<std::string> string_storage_;
 };

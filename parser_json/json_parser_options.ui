@@ -51,9 +51,26 @@
         <string>e.g. timestamp, ts, time</string>
        </property>
        <property name="toolTip">
-        <string>Name of the top-level JSON field containing the timestamp, in seconds.</string>
+        <string>Name of the top-level JSON field containing the timestamp.</string>
        </property>
       </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="horizontalLayoutTimestampUnit">
+     <item>
+      <widget class="QLabel" name="labelTimestampUnit">
+       <property name="text">
+        <string>Timestamp unit:</string>
+       </property>
+       <property name="buddy">
+        <cstring>comboBoxTimestampUnit</cstring>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QComboBox" name="comboBoxTimestampUnit"/>
      </item>
     </layout>
    </item>
